@@ -118,7 +118,7 @@ jobs:
           [ "$actual" = "$expected" ]
 
           echo "== malformed entries stop the script =="
-          for bad in 192.0.2.10 example.com:22 192.0.2.10:70000; do
+          for bad in 192.0.2.10 example.com:22 192.0.2.10:70000 256.0.2.10:22; do
             if docker run --rm --cap-add NET_ADMIN -e ROKU_DEVICE_IP=192.0.2.1 \
                  -e "EXTRA_ALLOWED_DESTINATIONS=$bad" \
                  -v "$PWD/iptables-rules.sh:/r.sh:ro" "$image" sh /r.sh >/dev/null 2>&1; then

@@ -23,7 +23,18 @@ ROKU_IP="$ROKU_DEVICE_IP"
 set -f
 for entry in $EXTRA_ALLOWED_DESTINATIONS; do
     port="${entry##*:}"
-    if ! printf '%s\n' "$entry" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}:[0-9]{1,5}$' \
+    addr="${entry%:*}"
+    octets_ok=1
+    old_ifs="$IFS"
+    IFS=.
+    for octet in $addr; do
+        case "$octet" in
+            *[!0-9]*) octets_ok=0 ;;
+            *) [ "$octet" -le 255 ] 2>/dev/null || octets_ok=0 ;;
+        esac
+    done
+    IFS="$old_ifs"
+    if [ "$octets_ok" -ne 1 ] || ! printf '%s\n' "$entry" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}:[0-9]{1,5}$' \
         || [ "$port" -lt 1 ] || [ "$port" -gt 65535 ]; then
         echo "Error: EXTRA_ALLOWED_DESTINATIONS entry '$entry' is not IPv4:port"
         exit 1
