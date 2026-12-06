@@ -1,6 +1,7 @@
 #!/bin/sh
 # Configure iptables for runner network
-# Allows HTTPS/HTTP egress while restricting local network to Roku device only
+# Allows HTTPS/HTTP egress while restricting local network to the Roku device,
+# plus any TCP IPv4:port pairs listed in EXTRA_ALLOWED_DESTINATIONS (optional)
 
 set -e
 
@@ -16,6 +17,19 @@ if [ -z "$ROKU_DEVICE_IP" ]; then
     exit 1
 fi
 ROKU_IP="$ROKU_DEVICE_IP"
+
+# Validate EXTRA_ALLOWED_DESTINATIONS (optional, space-separated IPv4:port pairs)
+# before touching any rule: a bad entry after the flush would leave OUTPUT open.
+set -f
+for entry in $EXTRA_ALLOWED_DESTINATIONS; do
+    port="${entry##*:}"
+    if ! printf '%s\n' "$entry" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}:[0-9]{1,5}$' \
+        || [ "$port" -lt 1 ] || [ "$port" -gt 65535 ]; then
+        echo "Error: EXTRA_ALLOWED_DESTINATIONS entry '$entry' is not IPv4:port"
+        exit 1
+    fi
+done
+set +f
 
 echo "Configuring iptables..."
 echo "Roku device IP: $ROKU_IP"
@@ -37,8 +51,20 @@ iptables -A OUTPUT -p tcp --dport 443 -j ACCEPT
 # Allow Roku device (CI hardware under test) - from environment variable
 iptables -A OUTPUT -d "$ROKU_IP" -j ACCEPT
 
+# Allow extra TCP destinations (already validated above)
+set -f
+for entry in $EXTRA_ALLOWED_DESTINATIONS; do
+    iptables -A OUTPUT -p tcp -d "${entry%:*}" --dport "${entry##*:}" -j ACCEPT
+    echo "Extra destination allowed: ${entry}/tcp"
+done
+set +f
+
 # Drop everything else
 iptables -A OUTPUT -j DROP
 
-echo "iptables configured: HTTPS + HTTP allowed, local network restricted to $ROKU_IP"
+if [ -n "$EXTRA_ALLOWED_DESTINATIONS" ]; then
+    echo "iptables configured: HTTPS + HTTP allowed, local network restricted to $ROKU_IP and $EXTRA_ALLOWED_DESTINATIONS"
+else
+    echo "iptables configured: HTTPS + HTTP allowed, local network restricted to $ROKU_IP"
+fi
 iptables -L OUTPUT -n --line-numbers | tail -10

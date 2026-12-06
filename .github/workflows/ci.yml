@@ -78,3 +78,52 @@ jobs:
             --entrypoint /actions-runner/bin/Runner.Listener "$IMG" --version)
           echo "Runner version: $VERSION"
           echo "$VERSION" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'
+
+  # Run iptables-rules.sh in the sidecar's own pinned image and check the rules
+  # it loads, so EXTRA_ALLOWED_DESTINATIONS handling can't regress unseen.
+  iptables-rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Stub .env (compose interpolation requires ROKU_DEVICE_IP)
+        run: |
+          # RFC 5737 documentation IP; never resolves to a real host
+          echo 'ROKU_DEVICE_IP=192.0.2.1' > .env
+      - name: Rules load as expected, and a malformed entry is refused
+        run: |
+          image=$(docker compose --env-file .env -f docker-compose.yml config --format json | jq -r '.services["iptables-sidecar"].image')
+          run_rules() {
+            docker run --rm --cap-add NET_ADMIN -e ROKU_DEVICE_IP=192.0.2.1 "$@" \
+              -v "$PWD/iptables-rules.sh:/r.sh:ro" "$image" sh -c 'sh /r.sh >/dev/null && iptables -S OUTPUT'
+          }
+          base='-P OUTPUT ACCEPT
+          -A OUTPUT -o lo -j ACCEPT
+          -A OUTPUT -p udp -m udp --dport 53 -j ACCEPT
+          -A OUTPUT -p tcp -m tcp --dport 53 -j ACCEPT
+          -A OUTPUT -p tcp -m tcp --dport 80 -j ACCEPT
+          -A OUTPUT -p tcp -m tcp --dport 443 -j ACCEPT
+          -A OUTPUT -d 192.0.2.1/32 -j ACCEPT'
+          base=$(printf '%s\n' "$base" | sed 's/^ *//')
+
+          echo "== unset: today's rules =="
+          expected=$(printf '%s\n-A OUTPUT -j DROP\n' "$base")
+          actual=$(run_rules)
+          echo "$actual"
+          [ "$actual" = "$expected" ]
+
+          echo "== two entries, both before the DROP =="
+          expected=$(printf '%s\n-A OUTPUT -d 192.0.2.10/32 -p tcp -m tcp --dport 22 -j ACCEPT\n-A OUTPUT -d 198.51.100.7/32 -p tcp -m tcp --dport 8100 -j ACCEPT\n-A OUTPUT -j DROP\n' "$base")
+          actual=$(run_rules -e 'EXTRA_ALLOWED_DESTINATIONS=192.0.2.10:22 198.51.100.7:8100')
+          echo "$actual"
+          [ "$actual" = "$expected" ]
+
+          echo "== malformed entries stop the script =="
+          for bad in 192.0.2.10 example.com:22 192.0.2.10:70000; do
+            if docker run --rm --cap-add NET_ADMIN -e ROKU_DEVICE_IP=192.0.2.1 \
+                 -e "EXTRA_ALLOWED_DESTINATIONS=$bad" \
+                 -v "$PWD/iptables-rules.sh:/r.sh:ro" "$image" sh /r.sh >/dev/null 2>&1; then
+              echo "::error::'$bad' was accepted"
+              exit 1
+            fi
+            echo "rejected: $bad"
+          done
