@@ -100,6 +100,9 @@ Edit `.env` with the (non-secret) runner config:
 # Required: Roku device IP (no default - must be set)
 ROKU_DEVICE_IP=192.168.1.200
 
+# Optional: extra TCP destinations (space-separated IPv4:port pairs)
+# EXTRA_ALLOWED_DESTINATIONS=192.0.2.10:22 192.0.2.10:8100
+
 # Optional: Customize runner
 RUNNER_NAME=roku-runner-01
 RUNNER_LABELS=self-hosted,roku,roku-device
@@ -193,7 +196,7 @@ docker logs -f roku-runner
 ### Network Security
 
 - **Egress Allowed**: HTTP/HTTPS to any destination (required for npm, apt, GitHub)
-- **Local Network**: Restricted to only the Roku device IP from `.env`
+- **Local Network**: Restricted to the Roku device IP from `.env`, plus any TCP `ip:port` pairs in `EXTRA_ALLOWED_DESTINATIONS`
 - **Isolation**: Uses iptables sidecar container with NET_ADMIN capability
 
 ### Container Security
@@ -211,6 +214,7 @@ docker logs -f roku-runner
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `ROKU_DEVICE_IP` | **Yes** | **None** | **IP address of Roku test device (REQUIRED)** |
+| `EXTRA_ALLOWED_DESTINATIONS` | No | empty | Space-separated `IPv4:port` pairs the runner may reach over TCP; a malformed entry stops the sidecar |
 | `RUNNER_NAME` | No | `roku-runner-01` | Runner display name |
 | `RUNNER_LABELS` | No | `self-hosted,roku,roku-device` | Labels for job matching |
 | `TIMEZONE` | No | `America/New_York` | Container timezone |

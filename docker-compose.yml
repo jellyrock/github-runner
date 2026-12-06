@@ -124,6 +124,7 @@ services:
       - NET_ADMIN
     environment:
       - ROKU_DEVICE_IP=${ROKU_DEVICE_IP}
+      - EXTRA_ALLOWED_DESTINATIONS=${EXTRA_ALLOWED_DESTINATIONS:-}
     volumes:
       - ./iptables-rules.sh:/usr/local/bin/iptables-rules.sh:ro
     command: >
