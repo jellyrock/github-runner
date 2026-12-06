@@ -195,8 +195,8 @@ docker logs -f roku-runner
 
 ### Network Security
 
-- **Egress Allowed**: HTTP/HTTPS to any destination (required for npm, apt, GitHub)
-- **Local Network**: Restricted to the Roku device IP from `.env`, plus any TCP `ip:port` pairs in `EXTRA_ALLOWED_DESTINATIONS`
+- **Egress Allowed**: TCP 80/443 to public addresses only (required for npm, apt, GitHub); DNS goes through Docker's resolver
+- **Local Network**: Private, link-local and CGNAT ranges (10/8, 172.16/12, 192.168/16, 169.254/16, 100.64/10) are dropped, except the Roku device IP from `.env` and any TCP `ip:port` pairs in `EXTRA_ALLOWED_DESTINATIONS`
 - **Isolation**: Uses iptables sidecar container with NET_ADMIN capability
 
 ### Container Security
