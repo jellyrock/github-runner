@@ -1,7 +1,8 @@
 #!/bin/sh
 # Configure iptables for runner network
-# Allows HTTPS/HTTP egress while restricting local network to the Roku device,
-# plus any TCP IPv4:port pairs listed in EXTRA_ALLOWED_DESTINATIONS (optional)
+# Allowed out: loopback, DNS, the Roku device, any TCP IPv4:port pairs in
+# EXTRA_ALLOWED_DESTINATIONS (optional), and TCP 80/443 to public addresses.
+# Private, link-local and CGNAT ranges are dropped before the 80/443 rules.
 
 set -e
 
@@ -55,10 +56,6 @@ iptables -A OUTPUT -o lo -j ACCEPT
 iptables -A OUTPUT -p udp --dport 53 -j ACCEPT
 iptables -A OUTPUT -p tcp --dport 53 -j ACCEPT
 
-# Allow HTTP/HTTPS to anywhere (required for npm, apt, GitHub, CDNs, etc.)
-iptables -A OUTPUT -p tcp --dport 80 -j ACCEPT
-iptables -A OUTPUT -p tcp --dport 443 -j ACCEPT
-
 # Allow Roku device (CI hardware under test) - from environment variable
 iptables -A OUTPUT -d "$ROKU_IP" -j ACCEPT
 
@@ -70,12 +67,22 @@ for entry in $EXTRA_ALLOWED_DESTINATIONS; do
 done
 set +f
 
+# Drop the local network and other non-public ranges, so 80/443 below reaches
+# only public addresses (the Roku and extra destinations are allowed above)
+for range in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 100.64.0.0/10; do
+    iptables -A OUTPUT -d "$range" -j DROP
+done
+
+# Allow HTTP/HTTPS to public addresses (required for npm, apt, GitHub, CDNs, etc.)
+iptables -A OUTPUT -p tcp --dport 80 -j ACCEPT
+iptables -A OUTPUT -p tcp --dport 443 -j ACCEPT
+
 # Drop everything else
 iptables -A OUTPUT -j DROP
 
 if [ -n "$EXTRA_ALLOWED_DESTINATIONS" ]; then
-    echo "iptables configured: HTTPS + HTTP allowed, local network restricted to $ROKU_IP and $EXTRA_ALLOWED_DESTINATIONS"
+    echo "iptables configured: HTTP/HTTPS to public addresses only; private ranges blocked except $ROKU_IP and $EXTRA_ALLOWED_DESTINATIONS"
 else
-    echo "iptables configured: HTTPS + HTTP allowed, local network restricted to $ROKU_IP"
+    echo "iptables configured: HTTP/HTTPS to public addresses only; private ranges blocked except $ROKU_IP"
 fi
 iptables -L OUTPUT -n --line-numbers | tail -10
