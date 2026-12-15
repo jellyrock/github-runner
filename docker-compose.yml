@@ -53,7 +53,7 @@ services:
     # periodically (~every 1-3 months); a stale local image then hits
     # "Runner version X is deprecated and cannot receive messages" and enters a
     # restart loop. Renovate bumps this digest via PR — see renovate.json.
-    image: myoung34/github-runner@sha256:5524f81fd32bbfeab9b33c8604d9fa511465e3257dc7cb805016db46eb83627c
+    image: myoung34/github-runner@sha256:99da3fdd0717dd52ea48bb67436084482bcbd89008c7ce06115486ba62a8e088
     container_name: roku-runner
     depends_on:
       roku-runner-registrar:
